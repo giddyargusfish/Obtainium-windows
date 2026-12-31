@@ -1,101 +1,37 @@
-<!-- <div align="center"><a href="https://github.com/Safouene1/support-palestine-banner/blob/master/Markdown-pages/Support.md"><img src="https://raw.githubusercontent.com/Safouene1/support-palestine-banner/master/banner-support.svg" alt="Support Palestine" style="width: 100%;"></a></div> -->
-<!-- Banner temporarily removed for reasons, will re-enable or replace shortly -->
+# Obtainium for Windows, native rewrite
 
-# ![Obtainium Icon](./assets/graphics/icon_small.png) Obtainium
+A Rust rewrite of [Obtainium](https://github.com/ImranR98/Obtainium) for Windows, kept in a fork of the original. It replaces the Flutter code on this branch; changes from upstream began in December 2026. Licensed GPL-3.0-or-later, like Obtainium. Work in progress: there is no release or download yet, and it has not been tried on real Microsoft Windows. See `PARITY.md` for what is still missing and `WINDOWS-SOURCES.md` for source coverage.
 
-Get Android app updates straight from the source.
+The app is a Rust Windows GUI with a small C++ bridge for OS architecture and Attachment Services. It does not embed Flutter, Python or a web browser. Windows TLS uses the platform trust store. It uses native controls and Obtainium's icon/purple accent and a two-pane app/release workflow. Network operations and installed-app scans run on workers; there is no foreground idle polling timer.
 
-Obtainium allows you to install and update apps directly from their releases pages, and receive notifications when new releases are made available.
+## Build and test
 
-Learn More:
-- [Obtainium Wiki](https://wiki.obtainium.imranr.dev/) ([repository](https://github.com/ImranR98/Obtainium-Wiki))
-- [Obtainium 101](https://www.youtube.com/watch?v=0MF_v2OBncw)
-- [How to Use Obtainium: Beginner to Advanced Guide](https://www.youtube.com/watch?v=BlzdK-L5wFg)
+- On an existing Windows Rust/MSVC setup with the Visual C++ build tools and Windows SDK, run `cargo build --locked --release`. The C++ bridge and Windows icon/manifest compile as part of that build. Native MSVC build and acceptance remain to be verified.
+- For an x64 cross-build, add the Rust `x86_64-pc-windows-gnu` target and use an x64 MinGW GCC/G++/windres toolchain, then `cargo build --locked --release --target x86_64-pc-windows-gnu`. Current cross-built artifact is a Windows GUI PE32+ executable. The MinGW linker emitted a `.drectve` warning without preventing its build or Wine UI smoke; resolve/confirm this on native acceptance.
+- For a native ARM64 binary, add the Rust `aarch64-pc-windows-gnullvm` target. Put [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) on `PATH` and set `CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER=aarch64-w64-mingw32-clang`, `CC_aarch64_pc_windows_gnullvm=aarch64-w64-mingw32-clang`, `CXX_aarch64_pc_windows_gnullvm=aarch64-w64-mingw32-clang++` and `AR_aarch64_pc_windows_gnullvm=llvm-ar`. Then run `cargo build --locked --release --target aarch64-pc-windows-gnullvm`. The tested build is an ARM64 PE32+ Windows GUI binary, not an x64 executable for emulation. No ARM64 Windows launch, installer, compatibility or speed test has run.
+- `cargo test --locked` runs fixtures. `cargo test --locked -- --include-ignored --nocapture` also requests live public release metadata (GitHub, GitLab, Codeberg, SourceForge, GIMP, VLC, Krita, Blender) and fetches GitHub CLI's public checksum text through the verified-download path. None run install payloads, create accounts or register schedules.
+- `obtainium-windows.exe --background-check` is an internal/manual headless check-only entry point; no system schedule is configured. It reads the local app list and writes an independent results snapshot, without changing bindings, installed versions or installation state. Checks > View saved check report reads it; Run one check now explicitly starts the same check-only flow. See [Windows background checks](WINDOWS-BACKGROUND.md) for current behavior and remaining schedule and notification work.
 
-Other Links:
-- [Website](https://obtainium.imranr.dev) ([repository](https://github.com/ImranR98/obtainium.imranr.dev))
-- [Crowdsourced app configurations](https://apps.obtainium.imranr.dev/) ([repository](https://github.com/ImranR98/apps.obtainium.imranr.dev))
-- ["Verified Apps"](https://github.com/privacyguides/verified-apps-android) - App verification tool (recommended, integrates with Obtainium)
-- [Side Of Burritos - You should use this instead of F-Droid | How to use app RSS feed](https://youtu.be/FFz57zNR_M0) - Original motivation for this app
+Checks > Check all when Obtainium opens is off by default. Enabling it runs the usual foreground Check all once on each later app launch, after the window opens. It includes sources excluded solely from background reports, requests metadata only, and neither schedules a Windows task nor starts an installer. This preference stays in this Windows profile and is not included in source backups.
 
-Currently supported App sources:
-- Open Source - General:
-  - [GitHub](https://github.com/)
-  - [GitLab](https://gitlab.com/)
-  - [Forgejo](https://forgejo.org/) ([Codeberg](https://codeberg.org/))
-  - [F-Droid](https://f-droid.org/)
-  - Third Party F-Droid Repos
-  - [IzzyOnDroid](https://android.izzysoft.de/)
-  - [SourceHut](https://git.sr.ht/)
-- Other - General:
-  - [APKPure](https://apkpure.net/)
-  - [Aptoide](https://aptoide.com/)
-  - [Uptodown](https://uptodown.com/)
-  - [itch.io](https://itch.io/)
-  - [Huawei AppGallery](https://appgallery.huawei.com/)
-  - [Tencent App Store](https://sj.qq.com/)
-  - [vivo App Store (CN)](https://h5.appstore.vivo.com.cn/)
-  - [RuStore](https://rustore.ru/)
-  - [Farsroid](https://www.farsroid.com)
-  - [Samsung Galaxy Store](https://galaxystore.samsung.com/)
-  - [LiteAPKs](https://liteapks.com/)
-  - [APK4Free](https://apk4free.net/)
-  - [CoolApk](https://coolapk.com/)
-  - [SourceForge](https://sourceforge.net/)
-  - Jenkins Jobs
-  - [APKMirror](https://apkmirror.com/) *(Track-Only)*
-  - [RockMods](https://rockmods.net/) *(Track-Only)*
-- Other - App-Specific:
-  - [Telegram App](https://telegram.org/)
-  - [Neutron Code](https://neutroncode.com/)
-- Direct APK Link
-- "HTML" (Fallback): Any other URL that returns an HTML page with links to APK files
+## Organize tracked apps
 
-## Finding App Configurations
+Use Options to edit an app's categories, display name or author label. The filter above Tracked apps matches words across those labels and the source, without changing what Check all checks. Ctrl+F focuses the filter; Escape or Clear shows all apps. A filter that hides the current app removes its selection; actions never transfer to a different row automatically. App labels and categories are included in source backups; the installed-app identity remains local. Valid labels and category assignments can be carried over from Android backups without interpreting Android installs as Windows ones.
 
-You can find crowdsourced app configurations at [apps.obtainium.imranr.dev](https://apps.obtainium.imranr.dev).
+List view saves local sort and group settings on this PC. Sort by name, author, date added, or fetched release date, in either direction. Unknown dates sort last. Pinned apps stay before other apps within each group. Choose no grouping, group by source, or group by category. An app with several categories still has one underlying source and installed-app link. The search count counts apps, not appearances. Changing the view never writes to the app-list or backup file. Settings are separate from source backups.
 
-If you can't find the configuration for an app you want, feel free to leave a request on the [issues page](https://github.com/ImranR98/apps.obtainium.imranr.dev/issues).
+Select several starts a temporary selection. Pick an app row and press Space or Mark row. Every appearance of the same source shares its mark; category headers are never targets. Check marked reads release metadata once per marked source. Changing a filter clears hidden marks. Done selecting clears all marks and restores single-app actions; this mode does not remove, link, download or install apps.
 
-Or, contribute some configurations to the website by creating a PR at [this repo](https://github.com/ImranR98/apps.obtainium.imranr.dev).
+## Native Windows acceptance still required
 
-## Installation
+See [the native acceptance checklist](WINDOWS-ACCEPTANCE.md) for the test environment, expected behavior and evidence to record.
 
-[<img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png"
-    alt="Get it on GitHub"
-    height="80">](https://github.com/ImranR98/Obtainium/releases)
-[<img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png"
-     alt="Get it on IzzyOnDroid"
-     height="80">](https://apt.izzysoft.de/fdroid/index/apk/dev.imranr.obtainium)
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-    alt="Get it on F-Droid"
-    height="80">](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/)
+Use an authorized Windows PC, VM or available Windows Sandbox without changing security settings. Confirm application launch on x64 and ARM64/guest architecture combinations, high-DPI/contrast and keyboard behavior, SourceForge and GitHub choices, real installed registration/version reads, and Windows attachment policy. For installer consent or cancellation, use an authored harmless fixture after explicitly authorizing it, not a real third-party package. A closed installer dialog or opened process is not proof of successful installation. For startup/idle performance, measure first main window, RAM and CPU when idle and while checking a release. Record OS build, architecture, and number of runs; don't substitute Wine metrics for Microsoft Windows.
 
-### Google TV or Fire TV
+For an explicitly chosen local portable `.exe`, Options > Link portable executable reads the file version via Windows without opening the program. The path is local only, is omitted from backups, and is not used to infer an installer match or release tag. In Wine 11, a version-resource-only fixture changed from 8.1.2.3 to 8.1.2.4 at the same path and Refresh displayed the change without executing either fixture. An isolated Wine transport probe sometimes read the complete GIMP response and sometimes timed out after a partial read; a GitHub control also timed out on a partial body. The same app adapters passed live integration tests on Linux. Connection headers were not established as the cause. Nothing accepts a partial body. Windows acceptance still needs the native TLS path.
 
-Use the app `Downloader` with the code 4982362.
+Options > Link MSI family by UpgradeCode reads only Windows Installer registration for the current user and machine. It rejects advertised-only, absent, or ambiguous installations without replacing an existing link. The absent case was checked in Wine without installing anything; a positive match, context handling and upgrade continuity still need acceptance on Microsoft Windows. See https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumrelatedproductsw and https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfoexw.
 
-### Verification info
+Options > Link MSIX package family reads the installed app registration for the current Windows user and refuses an absent or ambiguous family. It does not install anything and does not use Microsoft Store. Wine verified the absent case without replacing an existing portable link. A real positive match still needs native Windows acceptance. API: https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getpackagesbypackagefamily.
 
-- Package name: `dev.imranr.obtainium`
-- SHA-256 hash of signing certificate:
-  ```text
-  B3:53:60:1F:6A:1D:5F:D6:60:3A:E2:F5:0B:E8:0C:F3:01:36:7B:86:B6:AB:8B:1F:66:24:3D:A9:6C:D5:73:62
-  ```
-  - Note: The above signature is also valid for the F-Droid flavour of Obtainium, thanks to [reproducible builds](https://f-droid.org/docs/Reproducible_Builds/).
-- PGP Public Key (to verify APK hashes): [pgp-public-key.asc](pgp-public-key.asc)
-  - Fingerprint: `8E27 EC48 A4FE 21C7 1055 E2E3 C4EB 2B69 C138 EBEA`
-  - Also available via [GitHub](https://github.com/ImranR98.gpg) and [keyserver.ubuntu.com](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x8e27ec48a4fe21c71055e2e3c4eb2b69c138ebea)
-
-## Contributing / Developing
-
-Please see the pertinent documentation, [on contributing](docs/CONTRIBUTING.md) and [the developer guide](docs/DEVELOPER_GUIDE.md) (architecture description).
-
-## Limitations
-- For some sources, data is gathered using Web scraping and can easily break due to changes in website design. In such cases, more reliable methods may be unavailable.
-
-## Screenshots
-
-| <img src="./assets/screenshots/1.apps.png" alt="Apps Page" /> | <img src="./assets/screenshots/2.dark_theme.png" alt="Dark Theme" />           | <img src="./assets/screenshots/3.material_you.png" alt="Material You" />    |
-| ------------------------------------------------------ | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| <img src="./assets/screenshots/4.app.png" alt="App Page" />   | <img src="./assets/screenshots/5.app_opts.png" alt="App Options" /> | <img src="./assets/screenshots/6.app_webview.png" alt="App Web View" /> |
+An earlier x64 Wine smoke against GitHub verified real PowerToys choices, a synthetic exact version binding, and a default-No installer confirmation that was cancelled. Native SmartScreen/UAC/attachment behavior, actual installed program reconciliation after update, schedule/notifications, expanded sources and exact workflow/visual parity remain gates.

@@ -1,6 +1,9 @@
 //! Import/backup translation. Share tracked sources, never attach credentials
 //! or bind another PC's local installed identity without a new user's choice.
-use crate::{Forge, Repo, Tracked};
+use crate::{
+    Forge, Repo, Tracked,
+    html_source::{LinkRules, Rules},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -27,12 +30,87 @@ pub struct ImportPlan {
     pub labels_adjusted: usize,
 }
 
+/// An Android web page source: chosen by override, or an unrecognized address
+/// that carries the page source's link settings.
+fn is_page_source(row: &Value, options: &Value, url: &str) -> bool {
+    match row["overrideSource"].as_str() {
+        Some(source) => source == "HTML",
+        None => options.get("intermediateLink").is_some() && Repo::parse(url).is_err(),
+    }
+}
+
+/// Upstream's page settings as stored link rules. `None` when a setting cannot
+/// be honored: extra request headers may carry credentials and are not kept.
+fn page_rules(options: &Value) -> Option<Rules> {
+    let on = |value: &Value| value.as_bool() == Some(true) || value == "true";
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let list = |key: &str| options[key].as_array().into_iter().flatten();
+    let extra_header = list("requestHeader")
+        .filter_map(|row| row["requestHeader"].as_str())
+        .filter(|header| !header.trim().is_empty())
+        .any(|header| {
+            !header
+                .split(':')
+                .next()
+                .is_some_and(|name| name.trim().eq_ignore_ascii_case("user-agent"))
+        });
+    if extra_header {
+        return None;
+    }
+    let links = |settings: &Value| LinkRules {
+        filter: text(&settings["customLinkFilterRegex"]),
+        filter_by_text: on(&settings["filterByLinkText"]),
+        match_outside_anchors: on(&settings["matchLinksOutsideATags"]),
+        skip_sort: on(&settings["skipSort"]),
+        reverse_sort: on(&settings["reverseSort"]),
+        sort_by_last_segment: on(&settings["sortByLastLinkSegment"]),
+        by_architecture: on(&settings["autoLinkFilterByArch"]),
+    };
+    let direct_file = on(&options["directAPKLink"]);
+    // Upstream's order: an explicit choice, then the date switch, then a rule.
+    let version_source = match options["versionSource"].as_str() {
+        Some(source @ ("releaseDate" | "regex" | "apk" | "pseudo")) => source,
+        _ if on(&options["releaseDateAsVersion"]) => "releaseDate",
+        _ => "regex",
+    };
+    let version_rule = if version_source == "regex" && !direct_file {
+        text(&options["versionExtractionRegEx"]).trim().to_owned()
+    } else {
+        String::new()
+    };
+    Some(Rules {
+        direct_file,
+        steps: list("intermediateLink")
+            .map(links)
+            .filter(|step| !step.filter.is_empty())
+            .collect(),
+        links: links(options),
+        package_filter: text(&options["apkFilterRegEx"]),
+        invert_package_filter: on(&options["invertAPKFilter"]),
+        match_group: text(&options["matchGroupToUse"]),
+        version_from_page: on(&options["versionExtractWholePage"]),
+        version_rule,
+        date_rule: text(&options["releaseDateRegEx"]),
+        date_group: text(&options["releaseDateMatchGroup"]),
+        date_format: text(&options["releaseDateDateFormat"]),
+        version_is_date: version_source == "releaseDate" && !direct_file,
+        ..Default::default()
+    })
+}
+
 fn foreign_item(row: &Value, desktop_preview: bool) -> Option<(Tracked, bool)> {
-    let repo = Repo::parse(row["url"].as_str()?).ok()?;
+    let url = row["url"].as_str()?;
     let fallback = Value::Null;
     let options = match row["additionalSettings"].as_str() {
         Some(text) => serde_json::from_str::<Value>(text).unwrap_or(fallback),
         None => row["additionalSettings"].clone(),
+    };
+    let page = is_page_source(row, &options, url);
+    let (repo, rules) = if page {
+        let repo = Repo::parse(&format!("html:{}", url.trim())).ok()?;
+        (repo, Some(Box::new(page_rules(&options)?)))
+    } else {
+        (Repo::parse(url).ok()?, None)
     };
     let tag = |key: &str| {
         if !desktop_preview {
@@ -63,8 +141,10 @@ fn foreign_item(row: &Value, desktop_preview: bool) -> Option<(Tracked, bool)> {
             .or_else(|| row[base].as_str())
             .unwrap_or_default()
     };
+    // A page has no release titles, so a title rule would hide everything.
     let release_filter: String = options["filterReleaseTitlesByRegEx"]
         .as_str()
+        .filter(|_| !page)
         .unwrap_or_default()
         .into();
     // Without a filter the switch does nothing, so it is not carried over.
@@ -108,7 +188,7 @@ fn foreign_item(row: &Value, desktop_preview: bool) -> Option<(Tracked, bool)> {
             pinned: row["pinned"].as_bool().unwrap_or(false),
             labels,
             options: crate::release_options::ReleaseOptions {
-                page_rules: None,
+                page_rules: rules,
                 include_prereleases: options["includePrereleases"].as_bool().unwrap_or(false),
                 track_tags: false,
                 include_zip: desktop_preview && options["windowsZip"].as_bool().unwrap_or(false),
@@ -119,7 +199,7 @@ fn foreign_item(row: &Value, desktop_preview: bool) -> Option<(Tracked, bool)> {
                 invert_release_filter,
                 notes_filter,
                 invert_notes_filter,
-                package_filter: if desktop_preview {
+                package_filter: if desktop_preview && !page {
                     options["apkFilterRegEx"]
                         .as_str()
                         .unwrap_or_default()

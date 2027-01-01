@@ -115,3 +115,54 @@ fn android_release_notes_filter_is_carried_for_github_style_sources_only() {
     let restored = plan(native.to_string().as_bytes(), &[]).unwrap();
     assert_eq!(restored.add[0].options, imported.add[0].options);
 }
+
+#[test]
+fn android_web_page_sources_keep_their_link_rules() {
+    let settings = json!({
+        "intermediateLink": [
+            {"customLinkFilterRegex": "v[0-9]+/$", "autoLinkFilterByArch": true},
+            {"customLinkFilterRegex": ""}
+        ],
+        "customLinkFilterRegex": "setup",
+        "sortByLastLinkSegment": true,
+        "versionExtractionRegEx": "([0-9.]+)\\.exe",
+        "matchGroupToUse": "1",
+        "apkFilterRegEx": "portable",
+        "invertAPKFilter": true,
+        "filterReleaseTitlesByRegEx": "stable",
+        "requestHeader": [{"requestHeader": "User-Agent: Mozilla/5.0"}]
+    })
+    .to_string();
+    let android = json!({"apps":[
+        {"url":"https://tool.example/downloads", "overrideSource":"HTML",
+         "additionalSettings": settings},
+        {"url":"https://other.example/get", "additionalSettings": settings},
+        {"url":"https://secret.example/get", "overrideSource":"HTML",
+         "additionalSettings":
+            "{\"requestHeader\":[{\"requestHeader\":\"Authorization: synthetic\"}]}"},
+        {"url":"https://query.example/get?token=synthetic", "overrideSource":"HTML",
+         "additionalSettings": "{}"},
+        {"url":"https://unknown.example/get", "additionalSettings": "{}"}
+    ]});
+    let imported = plan(android.to_string().as_bytes(), &[]).unwrap();
+    assert_eq!((imported.add.len(), imported.unsupported), (2, 3));
+    let options = &imported.add[0].options;
+    assert!(options.release_filter.is_empty() && options.package_filter.is_empty());
+    let rules = options.page_rules.as_ref().unwrap();
+    assert_eq!(rules.steps.len(), 1);
+    assert!(rules.steps[0].by_architecture);
+    assert_eq!(rules.links.filter, "setup");
+    assert!(rules.links.sort_by_last_segment);
+    assert_eq!(rules.version_rule, "([0-9.]+)\\.exe");
+    assert_eq!(rules.match_group, "1");
+    assert_eq!(rules.package_filter, "portable");
+    assert!(rules.invert_package_filter && !rules.version_is_date && !rules.direct_file);
+    let native = json!({"obtainiumWindowsNative":1,"apps":imported.add});
+    let restored = plan(native.to_string().as_bytes(), &[]).unwrap();
+    assert_eq!(restored.add[0].options, imported.add[0].options);
+    assert!(
+        !serde_json::to_string(&restored.add)
+            .unwrap()
+            .contains("synthetic")
+    );
+}

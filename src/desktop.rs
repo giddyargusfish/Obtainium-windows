@@ -1430,6 +1430,11 @@ impl Ui {
         self.banner = format!("Checking {} source(s)…", self.total);
         self.pending = Some(rx);
         let target = self.window as usize;
+        let folder = self
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(PathBuf::from);
         let worker = std::thread::Builder::new()
             .name("release-check".into())
             .spawn(move || {
@@ -1448,6 +1453,13 @@ impl Ui {
                 drop(tx);
                 unsafe {
                     PostMessageW(target as HWND, WORK_READY, 0, 0);
+                }
+                // If another check holds the lock, the sightings wait for the
+                // next one. No screen reports a damaged history yet.
+                if let Some(root) = folder {
+                    let _ = platform::with_check_lock(|| {
+                        obtainium_windows::file_history::record(&root)
+                    });
                 }
             });
         if worker.is_err() {

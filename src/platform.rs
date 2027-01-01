@@ -686,7 +686,7 @@ fn finish_handoff(mut staged: Staged, result: i32) -> &'static str {
 }
 
 /// One check at a time in this Windows session. `None` means another is active.
-fn with_check_lock<T>(work: impl FnOnce() -> Result<T, String>) -> Result<Option<T>, String> {
+pub fn with_check_lock<T>(work: impl FnOnce() -> Result<T, String>) -> Result<Option<T>, String> {
     let mutex = unsafe {
         CreateMutexW(
             null(),

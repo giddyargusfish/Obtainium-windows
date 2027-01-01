@@ -29,4 +29,4 @@ Baseline: upstream Obtainium `9f0bb2c82a4d91361f5c2f709a3f730cd9d39629`, notably
 
 ## Beyond Obtainium: replaced release files
 
-`src/file_history.rs` keeps the first-seen size and SHA-256 of each release file the manual background check and the scheduled check offer, per source, tag and name, in `release-files.json`. A later difference stays flagged until accepted. No screen shows or accepts it yet, and the window's own refresh does not record sightings. A rolling tag that is rebuilt on purpose (nightly builds) will also be flagged. Only files that pass the release and file filters are seen.
+`src/file_history.rs` keeps the first-seen size and SHA-256 of each release file the window check, the manual background check and the scheduled check offer, per source, tag and name, in `release-files.json`. A later difference stays flagged until accepted. No screen shows or accepts it yet. A rolling tag that is rebuilt on purpose (nightly builds) will also be flagged. Only files that pass the release and file filters are seen.
